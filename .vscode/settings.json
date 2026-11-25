@@ -1,0 +1,25 @@
+{
+    "stm32-for-vscode.openOCDPath": false,
+    "stm32-for-vscode.armToolchainPath": false,
+    "cmake.sourceDirectory": "/home/grybouilli/projects/android_playground/accrue/accrue/linux",
+    "python.autoComplete.extraPaths": [
+        "${workspaceFolder}/sources/poky/bitbake/lib",
+        "${workspaceFolder}/sources/poky/meta/lib"
+    ],
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}/sources/poky/bitbake/lib",
+        "${workspaceFolder}/sources/poky/meta/lib"
+    ],
+    "files.associations": {
+        "*.ml": "ocaml",
+        "*.mli": "ocaml",
+        ".xinitrc": "shellscript",
+        "*.json": "jsonc",
+        "*.md": "markdown",
+        "*.conf": "bitbake",
+        "*.inc": "bitbake"
+    },
+    "C_Cpp.codeAnalysis.clangTidy.checks.disabled": [
+        "readability-identifier-naming"
+    ]
+}
