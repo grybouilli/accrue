@@ -11,6 +11,7 @@ class ToggleButton extends StatefulWidget {
     this.child,
     this.onChanged,
     this.toggledChild, // new
+    this.blockToggle = false,
   });
 
   final Color color;
@@ -19,6 +20,7 @@ class ToggleButton extends StatefulWidget {
 
   /// If non-null, the parent controls the state and `initiallyToggled` is ignored.
   final bool? toggled;
+  final bool blockToggle;
   final bool initiallyToggled;
   final Widget? child;
   final Widget? toggledChild;
@@ -42,11 +44,13 @@ class _ToggleButtonState extends State<ToggleButton> {
   Color get _offColor => Color.lerp(widget.color, Colors.black, 0.3)!;
 
   void _handleTap() {
-    final next = !_isOn;
-    if (widget.toggled == null) {
-      setState(() => _internalToggled = next);
+    if(!widget.blockToggle){
+      final next = !_isOn;
+      if (widget.toggled == null) {
+        setState(() => _internalToggled = next);
+      }
+      widget.onChanged?.call(next);
     }
-    widget.onChanged?.call(next);
   }
 
   @override
