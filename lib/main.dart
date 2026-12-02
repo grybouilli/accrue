@@ -8,18 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(MainApp());
 
-// class MainApp extends StatelessWidget {
-//   AloneService ? _alone;
-//   MainApp({super.key});
-
-//   @override
-//   Widget build(BuildContext context) {
-//     _alone = AloneService('libalone_service.so');
-//     _alone?.hello();
-//     return const MaterialApp(home: OnlineSeparationPage());
-//   }
-// }
-
 
 class MainApp extends StatelessWidget {
   const MainApp({super.key});

@@ -10,11 +10,23 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import android.system.Os
+import android.os.Bundle
 
 class MainActivity : FlutterActivity() {
     private val channelName = "accrue/mic_permission"
     private val requestCode = 4242
     private var pendingResult: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val libDir = applicationInfo.nativeLibraryDir
+        Os.setenv(
+            "ADSP_LIBRARY_PATH",
+            "$libDir;/vendor/lib/rfsa/adsp;/vendor/dsp/cdsp;/system/lib/rfsa/adsp",
+            true
+        )
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

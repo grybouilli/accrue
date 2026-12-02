@@ -1,15 +1,28 @@
 #include "../android_log.hpp"
+#include "convtasnet_processor.hpp"
 #include "flutter_cpp_bridge/service_helpers.h"
 #include <memory>
 #include <oboe_utils/oboe_utils.hpp>
-#include "convtasnet_streamer.hpp"
 
-FCB_EXPORT_STANDALONE_NOOP()
+obut::SharedProcessedBuffer<float> shared_buffer((size_t)8000 * cvt_io_config.audio_in.length * 4);
+std::unique_ptr<ConvtasnetProcessor> convtasnet { };
 
-ConvtasnetStreamer io_streams(8000, 128, 4);
+obut::IOStreamHandler<oboe::AudioFormat::Float> io_streams(
+    8000, cvt_io_config.audio_in.length, shared_buffer);
+
+void start_fn()
+{
+    LOGI("Starting convtasnet");
+    convtasnet = std::make_unique<ConvtasnetProcessor>();
+    convtasnet->start(shared_buffer);
+}
+
+void stop_fn() {
+}
 
 FCB_EXPORT void start_streams()
 {
+
     LOGI("Starting streams...");
     if (io_streams.start_streams()) {
         LOGI("Streams started.");
@@ -28,5 +41,7 @@ FCB_EXPORT void stop_streams()
 FCB_EXPORT void select_voice(int idx)
 {
     LOGI("Selecting voice %d", idx);
-    io_streams.set_selected_voice(idx);
+    convtasnet->set_selected_voice(idx);
 }
+
+FCB_EXPORT_STANDALONE(start_fn, stop_fn)

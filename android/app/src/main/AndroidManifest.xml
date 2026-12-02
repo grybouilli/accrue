@@ -2,8 +2,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application
         android:label="accrue"
+            android:extractNativeLibs="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+            <uses-native-library android:name="libcdsprpc.so" android:required="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
