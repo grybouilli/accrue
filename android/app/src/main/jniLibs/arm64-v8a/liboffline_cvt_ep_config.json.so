@@ -1,0 +1,7 @@
+{
+    "backend_type": "htp",
+    "htp_arch": "73",
+    "htp_performance_mode": "burst", //controls the HTP clock and voltage behavior
+    "htp_graph_finalization_optimization_mode": "3",
+    "qnn_context_priority": "high"
+}

@@ -11,7 +11,8 @@
 
 static const arduous::ModelIOConfig cvt_io_config = {
     .audio_in = { .channels = 1, .length = 128, .layout = arduous::ChannelLayout::Interleaved },
-    .audio_out = { .channels = 2, .length = 128, .layout = arduous::ChannelLayout::Planar }
+    .audio_out = { .channels = 2, .length = 128, .layout = arduous::ChannelLayout::Planar },
+    .sample_rate = 8000
 };
 
 class ConvtasnetProcessor : public obut::Processor<float> {
@@ -20,13 +21,13 @@ public:
         : obut::Processor<float>((size_t)cvt_io_config.audio_in.length, (size_t)cvt_io_config.audio_in.length * 4)
         , _selected_voice_index { 0 }
         , _output_buffer_memory(cvt_io_config.audio_out.channels * cvt_io_config.audio_out.length, 0)
-        , _session { "/data/local/tmp/arduous/models/convtasnet/streamable_B_bn_baseline_with_l1.onnx", "QNN", {
-                                                                                                                   { "backend_path", "libQnnHtp.so" },
-                                                                                                                   { "htp_performance_mode", "burst" },
-                                                                                                                   { "htp_graph_finalization_optimization_mode", "3" },
-                                                                                                                   { "enable_htp_fp16_precision", "0" },
-                                                                                                                   { "qnn_context_priority", "high" },
-                                                                                                               } }
+        , _session { "/data/local/tmp/arduous/models/convtasnet/streamable_B_rms.onnx", "QNN", {
+                                                                                                   { "backend_path", "libQnnHtp.so" },
+                                                                                                   { "htp_performance_mode", "burst" },
+                                                                                                   { "htp_graph_finalization_optimization_mode", "3" },
+                                                                                                   { "enable_htp_fp16_precision", "0" },
+                                                                                                   { "qnn_context_priority", "high" },
+                                                                                               } }
         , _convtasnet { _session.session(), cvt_io_config }
     {
         LOGI("Constructing ConvtasnetProcessor");
@@ -65,7 +66,7 @@ protected:
             samples.size() * sizeof(float));
         auto e = toc(b);
         if (cb_count % 100 == 0)
-            LOGI("Latency: %dms (%d)", e, ee);
+            LOGI("Latency: %lldms (%lld)", e, ee);
         cb_count++;
     }
 

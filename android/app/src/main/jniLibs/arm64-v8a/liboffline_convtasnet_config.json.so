@@ -1,0 +1,8 @@
+{
+    "model_filename": "libctx_offline_B_rms.onnx.so",
+    "ep_name": "QNN",
+    "ep_config": "liboffline_cvt_ep_config.json.so",
+    "session_config": "liboffline_cvt_session_config.json.so",
+    "model_type": "Convtasnet",
+    "model_config": "liboffline_convtasnet_io.json.so"
+}
