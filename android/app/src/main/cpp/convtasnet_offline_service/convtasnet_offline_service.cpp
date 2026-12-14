@@ -7,27 +7,46 @@
 #include <cxxopts.hpp>
 #include <dlfcn.h>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <oboe_utils/oboe_utils.hpp>
 #include <oboe_utils/shared_audio_file.hpp>
+#include <optional>
+#include <tuple>
 
 namespace fs = std::filesystem;
 
-obut::SharedAudioFile<float> shared_source1;
-obut::IOStreamHandler<oboe::AudioFormat::Float> io_source1(
-    cvt_io_config.sample_rate, cvt_io_config.audio_in.length, shared_source1, oboe::SharingMode::Shared);
+enum class BufferRole : int
+{
+    Source1 = 1, // matches the Dart-side ids (1, 2, 3)
+    Source2 = 2,
+    Mix = 3,
+    Output = 4,  // separated-voice output buffer
+};
 
-obut::SharedAudioFile<float> shared_source2;
-obut::IOStreamHandler<oboe::AudioFormat::Float> io_source2(
-    cvt_io_config.sample_rate, cvt_io_config.audio_in.length, shared_source2, oboe::SharingMode::Shared);
+struct AudioBuffer
+{
+    obut::SharedAudioFile<float> file;
+    obut::IOStreamHandler<oboe::AudioFormat::Float> io;
 
-obut::SharedAudioFile<float> shared_output;
-obut::IOStreamHandler<oboe::AudioFormat::Float> io_output(
-    cvt_io_config.sample_rate, cvt_io_config.audio_out.length, shared_output, oboe::SharingMode::Shared);
+    AudioBuffer(const int32_t sample_rate, const int32_t buffer_size)
+        : io(sample_rate, buffer_size, file, oboe::SharingMode::Shared)
+    {
+    }
+};
 
-obut::SharedAudioFile<float> mix;
-obut::IOStreamHandler<oboe::AudioFormat::Float> io_mix(
-    cvt_io_config.sample_rate, cvt_io_config.audio_in.length, mix, oboe::SharingMode::Shared);
+std::map<BufferRole, AudioBuffer> buffers = [] {
+    std::map<BufferRole, AudioBuffer> b;
+    const auto emplace = [&](const BufferRole role, const int32_t buffer_size) {
+        b.emplace(std::piecewise_construct, std::forward_as_tuple(role),
+                  std::forward_as_tuple(cvt_io_config.sample_rate, buffer_size));
+    };
+    emplace(BufferRole::Source1, cvt_io_config.audio_in.length);
+    emplace(BufferRole::Source2, cvt_io_config.audio_in.length);
+    emplace(BufferRole::Mix, cvt_io_config.audio_in.length);
+    emplace(BufferRole::Output, cvt_io_config.audio_out.length);
+    return b;
+}();
 
 arduous::ArduousOutput separated_audio;
 
@@ -78,149 +97,170 @@ void stop_fn()
 {
 }
 
+FCB_EXPORT void set_io_devices(int in_id, int out_id){
+    for(auto& [role, buffer]: buffers){
+        buffer.io.set_input_device(in_id);
+        buffer.io.set_output_device(out_id);
+    }
+}
+
+std::optional<BufferRole> playback_role(const int id)
+{
+    switch (id) {
+    case 1:
+        return BufferRole::Source1;
+    case 2:
+        return BufferRole::Source2;
+    case 3:
+        return BufferRole::Mix;
+    default:
+        return std::nullopt;
+    }
+}
+
 void sync_mix()
 {
-    const size_t prev_source1_read_pos = shared_source1.read_pos.load();
-    const size_t prev_source2_read_pos = shared_source2.read_pos.load();
+    auto& s1 = buffers.at(BufferRole::Source1);
+    auto& s2 = buffers.at(BufferRole::Source2);
+    auto& mix = buffers.at(BufferRole::Mix);
 
-    mix.clear();
-    std::vector<float> s1(shared_source1.size(), 0.f);
-    std::vector<float> s2(shared_source2.size(), 0.f);
+    const size_t prev_source1_read_pos = s1.file.read_pos.load();
+    const size_t prev_source2_read_pos = s2.file.read_pos.load();
 
-    shared_source1.read_pos = 0;
-    shared_source2.read_pos = 0;
+    mix.file.clear();
+    std::vector<float> s1_samples(s1.file.size(), 0.f);
+    std::vector<float> s2_samples(s2.file.size(), 0.f);
 
-    shared_source1.read(s1.data(), shared_source1.size());
-    shared_source2.read(s2.data(), shared_source2.size());
+    s1.file.read_pos = 0;
+    s2.file.read_pos = 0;
 
-    shared_source1.read_pos = prev_source1_read_pos;
-    shared_source2.read_pos = prev_source2_read_pos;
+    s1.file.read(s1_samples.data(), s1.file.size());
+    s2.file.read(s2_samples.data(), s2.file.size());
 
-    const size_t final_sample_count = std::max(s1.size(), s2.size());
+    s1.file.read_pos = prev_source1_read_pos;
+    s2.file.read_pos = prev_source2_read_pos;
 
-    for (auto s = 0; s < final_sample_count; ++s) {
-        const float s1_contrib = s >= s1.size() ? 0.f : s1[s];
-        const float s2_contrib = s >= s2.size() ? 0.f : s2[s];
+    const size_t final_sample_count = std::max(s1_samples.size(), s2_samples.size());
+
+    for (auto sample = 0; sample < final_sample_count; ++sample) {
+        const float s1_contrib = sample >= s1_samples.size() ? 0.f : s1_samples[sample];
+        const float s2_contrib = sample >= s2_samples.size() ? 0.f : s2_samples[sample];
         const float res = (s1_contrib + s2_contrib)/2.f;
-        mix.write(&res, 1);
+        mix.file.write(&res, 1);
     }
 }
 
-void record_source(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const size_t idx)
+void start_recording(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const int id)
 {
-    LOGI("Starting input %zu...", idx);
+    LOGI("Starting input %d...", id);
     if (io_handler.start_input_stream()) {
-        LOGI("Input %zu started.", idx);
+        LOGI("Input %d started.", id);
     } else {
-        LOGI("Error while starting input %zu.", idx);
+        LOGI("Error while starting input %d.", id);
     }
 }
 
-FCB_EXPORT void record_source(int source)
+FCB_EXPORT void record_source(int id)
 {
-
-    if (source == 1) {
-        shared_source1.clear();
-        record_source(io_source1, source);
-    } else {
-        shared_source2.clear();
-        record_source(io_source2, source);
+    const auto role = playback_role(id);
+    if (!role) {
+        LOGI("Error: unknown input %d.", id);
+        return;
     }
+    auto& buf = buffers.at(*role);
+    buf.file.clear();
+    start_recording(buf.io, id);
 }
 
-void stop_source_recording(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const size_t idx)
+void stop_recording(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const int id)
 {
-    LOGI("Stopping input %zu...", idx);
+    LOGI("Stopping input %d...", id);
     if (io_handler.stop_input_stream()) {
-        LOGI("Input %zu stopped.", idx);
+        LOGI("Input %d stopped.", id);
     } else {
-        LOGI("Error while stopping input %zu.", idx);
+        LOGI("Error while stopping input %d.", id);
     }
     sync_mix();
 }
 
-FCB_EXPORT void stop_source_recording(int idx)
+FCB_EXPORT void stop_source_recording(int id)
 {
-    if (idx == 1) {
-        stop_source_recording(io_source1, idx);
-    } else {
-        stop_source_recording(io_source2, idx);
+    const auto role = playback_role(id);
+    if (!role) {
+        LOGI("Error: unknown input %d.", id);
+        return;
     }
+    stop_recording(buffers.at(*role).io, id);
 }
 
-void start_source_playback(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const size_t idx)
+void start_playback(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const int id)
 {
-    LOGI("Starting output %zu...", idx);
+    LOGI("Starting output %d...", id);
     if (io_handler.start_output_stream()) {
-        LOGI("Output %zu started.", idx);
+        LOGI("Output %d started.", id);
     } else {
-        LOGI("Error while starting output %zu.", idx);
+        LOGI("Error while starting output %d.", id);
     }
 }
 
-FCB_EXPORT void start_source_playback(int source)
+FCB_EXPORT void start_source_playback(int id)
 {
-
-    if (source == 1) {
-        start_source_playback(io_source1, source);
-    } else if (source == 2) {
-        start_source_playback(io_source2, source);
-    } else {
-        start_source_playback(io_mix, source);
+    const auto role = playback_role(id);
+    if (!role) {
+        LOGI("Error: unknown output %d.", id);
+        return;
     }
+    start_playback(buffers.at(*role).io, id);
 }
 
 FCB_EXPORT void start_voice_playback(int voice)
 {
+    auto& out = buffers.at(BufferRole::Output);
     if (separated_audio.info.data != nullptr) {
-        shared_output.read_pos = 0;
-        shared_output.clear();
+        out.file.clear();
         const auto clip_length = separated_audio.data.size() / 2;
-        shared_output.write(separated_audio.data.data() + voice * clip_length, clip_length);
-        start_source_playback(io_output, voice);
+        out.file.write(separated_audio.data.data() + voice * clip_length, clip_length);
+        start_playback(out.io, voice);
     }
 }
 
-void stop_source_playback(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const size_t idx)
+void stop_playback(obut::IOStreamHandler<oboe::AudioFormat::Float>& io_handler, const int id)
 {
-    LOGI("Stopping output %zu...", idx);
+    LOGI("Stopping output %d...", id);
     if (io_handler.stop_output_stream()) {
-        LOGI("Input %zu stopped.", idx);
+        LOGI("Output %d stopped.", id);
     } else {
-        LOGI("Error while stopping output %zu.", idx);
-    }
-    if (idx == 1) {
-        shared_source1.read_pos = 0;
-    } else if (idx == 2) {
-        shared_source2.read_pos = 0;
-    } else {
-        mix.read_pos = 0;
+        LOGI("Error while stopping output %d.", id);
     }
 }
 
 FCB_EXPORT void stop_voice_playback(int voice)
 {
-    stop_source_playback(io_output, voice);
+    auto& out = buffers.at(BufferRole::Output);
+    stop_playback(out.io, voice);
+    out.file.read_pos = 0;
 }
 
-FCB_EXPORT void stop_source_playback(int idx)
+FCB_EXPORT void stop_source_playback(int id)
 {
-    if (idx == 1) {
-        stop_source_playback(io_source1, idx);
-    } else if (idx == 2) {
-        stop_source_playback(io_source2, idx);
-    } else {
-        stop_source_playback(io_mix, idx);
+    const auto role = playback_role(id);
+    if (!role) {
+        LOGI("Error: unknown output %d.", id);
+        return;
     }
+    auto& buf = buffers.at(*role);
+    stop_playback(buf.io, id);
+    buf.file.read_pos = 0;
 }
 
 FCB_EXPORT void separate()
 {
     std::vector<int64_t> latencies;
-    std::vector<float> input_audio(mix.size(), 0);
-    mix.read_pos = 0;
-    mix.read(input_audio.data(), input_audio.size());
-    mix.read_pos = 0;
+    auto& mix = buffers.at(BufferRole::Mix);
+    std::vector<float> input_audio(mix.file.size(), 0);
+    mix.file.read_pos = 0;
+    mix.file.read(input_audio.data(), input_audio.size());
+    mix.file.read_pos = 0;
     arduous::ArduousInputView model_in_buffer;
     model_in_buffer.data = input_audio.data();
     model_in_buffer.channels = cvt_io_config.audio_in.channels;

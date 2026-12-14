@@ -1,4 +1,5 @@
 import 'package:accrue/mic_permission.dart';
+import 'package:accrue/pages/io_selection.dart';
 import 'package:accrue/pages/mic_permission_mixin.dart';
 import 'package:accrue/services/convtasnet_online_service.dart';
 import 'package:accrue/services/example_service.dart';
@@ -7,10 +8,12 @@ import 'package:accrue/widgets/toggle_button_group.dart';
 import 'package:material_ui/material_ui.dart';
 
 class OnlineSeparationPage extends StatefulWidget {
-  const OnlineSeparationPage({super.key});
+  const OnlineSeparationPage({super.key, required this.settings});
 
   @override
   State<OnlineSeparationPage> createState() => _OnlineSeparationPageState();
+
+  final AudioSettings settings;
 }
 
 class _OnlineSeparationPageState extends State<OnlineSeparationPage> with MicPermissionMixin {
@@ -34,6 +37,7 @@ class _OnlineSeparationPageState extends State<OnlineSeparationPage> with MicPer
     if (_convtasnet != null) return; // already running
     try {
       final svc = ConvtasnetOnline('libconvtasnet_online_service.so');
+      svc.set_io_devices(widget.settings.inId, widget.settings.outId);
       setState(() {
         _convtasnet = svc;
         _error = null;

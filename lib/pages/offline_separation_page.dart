@@ -1,5 +1,6 @@
 import 'dart:isolate';
 
+import 'package:accrue/pages/io_selection.dart';
 import 'package:accrue/pages/mic_permission_mixin.dart';
 import 'package:accrue/services/convtasnet_offline_service.dart';
 import 'package:accrue/services/example_service.dart';
@@ -11,10 +12,12 @@ import 'package:material_ui/material_ui.dart';
 
 class OfflineSeparationPage extends StatefulWidget {
   @Preview(name: 'Offline Separation Page')
-  const OfflineSeparationPage({super.key});
+  const OfflineSeparationPage({super.key, required this.settings});
 
   @override
   State<OfflineSeparationPage> createState() => _OfflineSeparationPageState();
+
+    final AudioSettings settings;
 }
 
 class _OfflineSeparationPageState extends State<OfflineSeparationPage>
@@ -51,6 +54,7 @@ class _OfflineSeparationPageState extends State<OfflineSeparationPage>
     if (_convtasnet != null) return; // already running
     try {
       final svc = ConvtasnetOffline('libconvtasnet_offline_service.so');
+      svc.set_io_devices(widget.settings.inId, widget.settings.outId);
       setState(() {
         _convtasnet = svc;
         _error = null;

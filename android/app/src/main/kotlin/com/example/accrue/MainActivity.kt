@@ -12,6 +12,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import android.system.Os
 import android.os.Bundle
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 
 class MainActivity : FlutterActivity() {
     private val channelName = "accrue/mic_permission"
@@ -44,11 +47,33 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    "listDevices" -> {
+                        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                        fun describe(d: AudioDeviceInfo, input: Boolean) = mapOf(
+                            "id" to d.id,                       // the value Oboe's setDeviceId() expects
+                            "name" to d.productName.toString(),
+                            "type" to typeName(d.type),
+                            "isInput" to input,
+                        )
+                        val inputs = am.getDevices(AudioManager.GET_DEVICES_INPUTS).map { describe(it, true) }
+                        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { describe(it, false) }
+                        result.success(inputs + outputs)
+                    }
                     else -> result.notImplemented()
                 }
             }
     }
-
+    private fun typeName(type: Int) = when (type) {
+        AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built-in mic"
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "Speaker"
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Earpiece"
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Wired headset"
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "Wired headphones"
+        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth (call)"
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth (media)"
+        else -> "Other ($type)"
+    }
     private fun isGranted() =
         ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED

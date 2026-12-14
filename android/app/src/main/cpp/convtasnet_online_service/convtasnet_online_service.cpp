@@ -44,4 +44,10 @@ FCB_EXPORT void select_voice(int idx)
     convtasnet->set_selected_voice(idx);
 }
 
+FCB_EXPORT void set_io_devices(int in_id, int out_id)
+{
+    io_streams.set_input_device(in_id);
+    io_streams.set_output_device(out_id);
+}
+
 FCB_EXPORT_STANDALONE(start_fn, stop_fn)

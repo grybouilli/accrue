@@ -6,6 +6,9 @@ import 'package:flutter_cpp_bridge/standalone_service.dart';
 
 class ConvtasnetOffline extends StandaloneService {
   ConvtasnetOffline(super.libname) {
+    set_io_devices = lib
+        .lookup<NativeFunction<Void Function(Int, Int)>>('set_io_devices')
+        .asFunction<void Function(int, int)>();
     start_record_source = lib
         .lookup<NativeFunction<Void Function(Int)>>('record_source')
         .asFunction<void Function(int)>();
@@ -28,6 +31,7 @@ class ConvtasnetOffline extends StandaloneService {
         .lookup<NativeFunction<Void Function()>>('separate')
         .asFunction<void Function()>();
   }
+  late Function set_io_devices;
   late Function start_record_source;
   late Function stop_source_recording;
   late Function start_source_playback;
